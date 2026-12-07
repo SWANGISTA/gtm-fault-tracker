@@ -131,6 +131,23 @@ class FaultAdmin(admin.ModelAdmin):
         }),
     )
 
+    def save_model(self, request, obj, form, change):
+        """Admin is the superuser override: it skips the status rules, but every
+        status, priority or assignment change still writes a history row."""
+        super().save_model(request, obj, form, change)
+        tracked = {"status", "priority", "assigned_to"} & set(form.changed_data)
+        if not change:
+            FaultUpdate.objects.create(fault=obj, status=obj.status, updated_by=request.user,
+                                       comment="Fault logged in Django Admin.")
+        elif tracked:
+            def describe(field):
+                display = getattr(obj, f"get_{field}_display", None)
+                return display() if display else (getattr(obj, field) or "nobody")
+
+            changes = ", ".join(f"{field.replace('_', ' ')} → {describe(field)}" for field in sorted(tracked))
+            FaultUpdate.objects.create(fault=obj, status=obj.status, updated_by=request.user,
+                                       comment=f"Changed in Django Admin ({changes}).")
+
     @admin.display(boolean=True, description="Overdue")
     def overdue(self, obj):
         return obj.is_overdue

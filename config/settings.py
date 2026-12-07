@@ -5,6 +5,7 @@ All secrets and environment-specific values come from the .env file
 (see .env.example). Never commit .env.
 """
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -85,6 +86,10 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    # The real hasher is deliberately slow; tests create many users, so use a fast one there only.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
 
 # Internationalization
 
@@ -116,6 +121,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "EXCEPTION_HANDLER": "faults.exceptions.api_exception_handler",
+    # Public endpoints are rate-limited per IP address (staff endpoints are not throttled).
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "public_report": env("THROTTLE_PUBLIC_REPORT", default="10/hour"),
+        "public_read": env("THROTTLE_PUBLIC_READ", default="120/hour"),
+    },
 }
 
 SIMPLE_JWT = {

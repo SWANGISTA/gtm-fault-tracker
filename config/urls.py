@@ -1,7 +1,9 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.db import connection
 from django.http import JsonResponse
-from django.urls import path
+from django.urls import include, path
 
 admin.site.site_header = "GTM Fault Tracker"
 admin.site.site_title = "GTM Fault Tracker"
@@ -23,4 +25,9 @@ def health(request):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health", health),
+    path("api/v1/", include("faults.urls")),
 ]
+
+if settings.DEBUG:
+    # Photos are served from local disk in development; production uses object storage.
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
