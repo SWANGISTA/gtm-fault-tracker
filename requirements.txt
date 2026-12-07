@@ -1,6 +1,8 @@
 asgiref==3.13.0
 Django==6.1.4
 django-environ==0.14.0
+django-picklefield==3.4.0
+django-q2==1.11.1
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
 pillow==13.0.0

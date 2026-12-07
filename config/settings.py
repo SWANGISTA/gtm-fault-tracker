@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     # Third party
     "rest_framework",
     "rest_framework_simplejwt",
+    "django_q",
     # Local
     "accounts",
     "faults",
@@ -148,10 +149,48 @@ SIMPLE_JWT = {
 
 # Email (console in development; SMTP settings come in Phase 5)
 
-MAILERS = {
-    "default": {
-        "BACKEND": env(
-            "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
-        ),
-    },
+_email_backend = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+MAILERS = {"default": {"BACKEND": _email_backend}}
+if _email_backend.endswith("smtp.EmailBackend"):
+    # Any SMTP service works (for example Brevo or SendGrid); details live in .env.
+    MAILERS["default"]["OPTIONS"] = {
+        "host": env("EMAIL_HOST", default="localhost"),
+        "port": env.int("EMAIL_PORT", default=587),
+        "username": env("EMAIL_HOST_USER", default=""),
+        "password": env("EMAIL_HOST_PASSWORD", default=""),
+        "use_tls": env.bool("EMAIL_USE_TLS", default=True),
+        "timeout": 20,
+    }
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="GTM Fault Tracker <noreply@example.com>")
+
+
+# Notifications
+
+# Public address of the site, used in links inside messages.
+SITE_URL = env("SITE_URL", default="http://127.0.0.1:8000").rstrip("/")
+# SMS provider. Empty = SMS off, so residents get email instead (when they gave an address).
+# "faults.sms.ConsoleSMSBackend" prints messages to the worker console, for demos.
+SMS_BACKEND = env("SMS_BACKEND", default="")
+# Extra addresses for the weekly summary, besides supervisors and department managers.
+SUMMARY_EMAILS = env.list("SUMMARY_EMAILS", default=[])
+
+
+# Background jobs (django-q2). The queue is kept in the database, so no extra service is
+# needed; with Redis running, set TASKS_BROKER=redis. Start the worker with:
+#   python manage.py qcluster
+Q_CLUSTER = {
+    "name": "gtm",
+    "workers": 2,
+    "timeout": 120,  # seconds one job may run
+    "retry": 180,  # must be longer than timeout
+    "max_attempts": 3,
+    "catch_up": False,  # after downtime, run a missed schedule once, not once per missed slot
+    "ack_failures": True,
+    "label": "Background jobs",
+    # TASKS_SYNC=True runs jobs straight away inside the request (no worker needed; slower pages).
+    "sync": env.bool("TASKS_SYNC", default=False),
 }
+if env("TASKS_BROKER", default="orm") == "redis":
+    Q_CLUSTER["redis"] = env("REDIS_URL", default="redis://localhost:6379/0")
+else:
+    Q_CLUSTER["orm"] = "default"

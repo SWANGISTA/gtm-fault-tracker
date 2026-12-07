@@ -45,6 +45,40 @@ village-to-ward list and councillors with the GTM IDP figures, then re-run `seed
 (it updates existing rows). Dummy faults use fake phone numbers (`000…`) and
 `example.com` emails, and create a dummy team (`demo.*` users) that cannot log in.
 
+## Notifications and background jobs
+
+Messages are sent by a background worker (django-q2), so pages never wait for email or SMS.
+Run it in a second terminal next to `runserver`:
+
+```powershell
+python manage.py setup_schedules     # once: hourly overdue check + Monday 07:00 weekly summary
+python manage.py qcluster            # the worker; leave it running
+```
+
+The queue lives in the database, so no extra service is needed. With Redis running
+(`docker compose up -d`), set `TASKS_BROKER=redis` in `.env`.
+
+| Event | Who is told | How |
+|---|---|---|
+| Fault reported | Resident: reference number and tracking link | SMS, or email if SMS is off |
+| Assigned, in progress, on hold, resolved, closed, rejected, reopened by staff | Resident | SMS, or email |
+| Technician assigned | Technician: job details and link | Email |
+| Resident says "not fixed" | Department manager, supervisors, assigned technician | Email |
+| Hourly: faults newly past due | Department manager and supervisors (once per fault) | Email |
+| Monday 07:00: weekly summary | Supervisors, department managers, `SUMMARY_EMAILS` | Email |
+
+- Messages are queued only after the change is saved; a refused change sends nothing.
+  Notes and priority changes are internal and send nothing to the resident.
+- Every attempt is recorded in **Notification logs** in Django Admin (sent, failed, or skipped
+  when there was no way to reach the person). Failures never break the page that caused them.
+- **Email:** by default emails print in the worker's terminal. Set the SMTP lines in `.env`
+  (see `.env.example`) to send real email, for example through Brevo or SendGrid.
+- **SMS:** off by default. `SMS_BACKEND=faults.sms.ConsoleSMSBackend` prints SMS for demos.
+  To use a real gateway, add a small class to `faults/sms.py` that calls its API.
+- **Wording:** resident messages live in `RESIDENT_STATUS_TEXT` in `faults/notifications.py`.
+- **End-to-end check:** `python manage.py demo_fault_flow` takes one demo fault from report to
+  closure (including a "not fixed" reopen) and lists every notification it produced.
+
 ## Frontends
 
 Server-rendered Django templates (`templates/web/`, views in `web/`), one stylesheet

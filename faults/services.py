@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
+from . import events
 from .models import Fault, FaultPhoto, FaultUpdate
 
 S = Fault.Status
@@ -97,6 +98,7 @@ def _apply_status(fault, new_status, comment):
         fault.resident_confirmed = None
     elif new_status == S.REOPENED:
         fault.resolved_at = None
+        fault.overdue_notified_at = None  # alert the department again if it is still late
     fault.status = new_status
 
 
@@ -140,6 +142,7 @@ def change_status(fault, new_status, by, comment="", photos=(), photo_kind=Fault
                 raise RuleError(f"Give a reason in the comment when moving to {S(new_status).label}.")
             _apply_status(fault, new_status, comment)
             fault.save()
+            events.status_changed(fault, new_status)
 
         update = _log(fault, by, comment or f"Status changed to {fault.get_status_display()}.")
         for photo in photos:
@@ -160,11 +163,15 @@ def assign(fault, technician, by, comment=""):
             raise RuleError(f"{technician} is not in the {fault.department} department.")
         if fault.assigned_to_id == technician.id and fault.status == S.ASSIGNED:
             raise RuleError(f"The fault is already assigned to {technician}.")
+        was_assigned = fault.status == S.ASSIGNED
         fault.assigned_to = technician
         fault.status = S.ASSIGNED
         fault.save()
         note = f"Assigned to {technician}."
         _log(fault, by, f"{note} {comment}".strip())
+        events.technician_assigned(fault, technician)
+        if not was_assigned:  # a swap between technicians is not news for the resident
+            events.status_changed(fault, S.ASSIGNED)
         return fault
 
 
@@ -238,6 +245,7 @@ def create_fault(data, by=None, photo=None):
         update = _log(fault, by, f"Fault logged {who} ({fault.get_channel_display()}).")
         if photo:
             FaultPhoto.objects.create(fault=fault, update=update, kind=FaultPhoto.Kind.REPORT, file=photo)
+        events.fault_created(fault)
         return fault
 
 
@@ -257,4 +265,5 @@ def resident_confirm(fault, fixed, comment=""):
             _apply_status(fault, S.REOPENED, comment)
             fault.save()
             _log(fault, None, "Resident says it is not fixed." + (f" {comment}" if comment else ""))
+            events.resident_reopened(fault)  # staff are told; the resident already knows
         return fault

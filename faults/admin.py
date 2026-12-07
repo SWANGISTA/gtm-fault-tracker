@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import Category, Department, Fault, FaultPhoto, FaultUpdate, Village, Ward
+from .models import Category, Department, Fault, FaultPhoto, FaultUpdate, NotificationLog, Village, Ward
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +84,35 @@ class FaultUpdateInline(admin.TabularInline):
     autocomplete_fields = ("updated_by",)
 
 
+class NotificationInline(admin.TabularInline):
+    model = NotificationLog
+    extra = 0
+    can_delete = False
+    fields = ("created_at", "kind", "channel", "recipient", "result")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(NotificationLog)
+class NotificationLogAdmin(admin.ModelAdmin):
+    """Read-only record of every message the system tried to send."""
+
+    list_display = ("created_at", "kind", "channel", "recipient", "result", "fault")
+    list_filter = ("result", "kind", "channel")
+    search_fields = ("recipient", "fault__ref_no", "subject", "body")
+    date_hierarchy = "created_at"
+    list_select_related = ("fault",)
+    readonly_fields = [f.name for f in NotificationLog._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
 class FaultPhotoInline(admin.TabularInline):
     model = FaultPhoto
     extra = 0
@@ -118,7 +147,7 @@ class FaultAdmin(admin.ModelAdmin):
     list_select_related = ("category", "ward", "assigned_to")
     autocomplete_fields = ("category", "ward", "village", "assigned_to", "parent_fault")
     readonly_fields = ("ref_no",)
-    inlines = [FaultUpdateInline, FaultPhotoInline]
+    inlines = [FaultUpdateInline, FaultPhotoInline, NotificationInline]
     fieldsets = (
         (None, {"fields": ("ref_no", "status", "priority", "assigned_to", "parent_fault")}),
         ("What and where", {

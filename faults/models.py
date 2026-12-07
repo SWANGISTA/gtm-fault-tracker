@@ -170,6 +170,10 @@ class Fault(models.Model):
     resident_confirmed = models.BooleanField(
         null=True, blank=True, help_text="Resident's answer to 'Is it fixed?' (blank = no answer yet)."
     )
+    overdue_notified_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When the department was told this fault is overdue (so it is told only once).",
+    )
 
     class Meta:
         ordering = ["-logged_at"]
@@ -222,6 +226,44 @@ class FaultUpdate(models.Model):
 
     def __str__(self):
         return f"{self.fault} → {self.get_status_display()}"
+
+
+class NotificationLog(models.Model):
+    """Every message the system tried to send: the audit trail for notifications."""
+
+    class Kind(models.TextChoices):
+        FAULT_CREATED = "fault_created", "Fault received"
+        STATUS_UPDATE = "status_update", "Status update"
+        ASSIGNMENT = "assignment", "New job for technician"
+        RESIDENT_REOPENED = "resident_reopened", "Resident says not fixed"
+        OVERDUE = "overdue", "Overdue alert"
+        WEEKLY_SUMMARY = "weekly_summary", "Weekly summary"
+
+    class Channel(models.TextChoices):
+        SMS = "sms", "SMS"
+        EMAIL = "email", "Email"
+        NONE = "none", "None"
+
+    class Result(models.TextChoices):
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped (no way to reach them)"
+
+    fault = models.ForeignKey(Fault, null=True, blank=True, on_delete=models.CASCADE, related_name="notifications")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    channel = models.CharField(max_length=10, choices=Channel.choices)
+    recipient = models.CharField(max_length=254, blank=True)
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField()
+    result = models.CharField(max_length=10, choices=Result.choices)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} → {self.recipient or '-'} ({self.result})"
 
 
 def fault_photo_path(instance, filename):
