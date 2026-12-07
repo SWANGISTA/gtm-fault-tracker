@@ -120,8 +120,8 @@ def change_status(fault, new_status, by, comment="", photos=(), photo_kind=Fault
         if new_status in (None, "", fault.status):
             if not (comment or photos):
                 raise RuleError("Give a new status, a comment or a photo.")
-            if not (is_supervisor(by) or (is_technician(by) and fault.assigned_to_id == by.id)):
-                raise NotAllowed("Only the assigned technician or a supervisor can add notes to this fault.")
+            if not (is_control_centre(by) or (is_technician(by) and fault.assigned_to_id == by.id)):
+                raise NotAllowed("Only Control Centre staff or the assigned technician can add notes to this fault.")
         else:
             if new_status == S.ASSIGNED:
                 raise RuleError("To assign a fault, choose a technician; the status follows.")
@@ -217,6 +217,17 @@ def normalize_phone(raw):
     if not re.fullmatch(r"0\d{9}", digits):
         raise RuleError("Enter a South African phone number, for example 082 123 4567.")
     return digits
+
+
+def find_public_fault(ref_no, phone):
+    """The fault matching both the reference number and the reporter's phone, or None.
+    Callers must answer a mismatch the same way as a missing fault, so nobody can
+    test which reference numbers exist."""
+    try:
+        phone = normalize_phone(phone)
+    except RuleError:
+        return None
+    return Fault.objects.filter(ref_no__iexact=(ref_no or "").strip(), reporter_phone=phone).first()
 
 
 def create_fault(data, by=None, photo=None):

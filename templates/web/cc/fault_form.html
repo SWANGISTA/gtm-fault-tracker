@@ -1,0 +1,30 @@
+{% extends "web/cc/_layout.html" %}
+{% block title %}Log a call{% endblock %}
+{% block content %}
+<h1>Log a fault</h1>
+<form method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="grid halves">
+    <section class="card">
+      <h2>Caller</h2>
+      {% include "web/_field.html" with field=form.reporter_name %}
+      {% include "web/_field.html" with field=form.reporter_phone %}
+      {% include "web/_field.html" with field=form.reporter_email %}
+      {% include "web/_field.html" with field=form.channel %}
+    </section>
+    <section class="card">
+      <h2>Fault</h2>
+      {% include "web/_field.html" with field=form.category %}
+      {% include "web/_field.html" with field=form.description %}
+      {% include "web/_field.html" with field=form.ward %}
+      {% include "web/_field.html" with field=form.village %}
+      {% include "web/_field.html" with field=form.address %}
+      {% include "web/_field.html" with field=form.priority %}
+      {% include "web/_field.html" with field=form.photo %}
+      {{ form.latitude }}{{ form.longitude }}
+    </section>
+  </div>
+  <p style="margin-top:1rem"><button type="submit" class="btn big">Log fault</button></p>
+</form>
+{% endblock %}

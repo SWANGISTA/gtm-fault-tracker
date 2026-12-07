@@ -1,0 +1,64 @@
+{% extends "web/field/_layout.html" %}
+{% block title %}{{ fault.ref_no }}{% endblock %}
+{% block back %}<a href="{% url 'web:field-jobs' %}" aria-label="Back to my jobs">←</a>{% endblock %}
+{% block appbar_title %}{{ fault.ref_no }}{% endblock %}
+{% block content %}
+<section class="card stack">
+  <div class="row between">
+    <h1 style="margin:0">{{ fault.category.name }}</h1>
+    <span class="badge status-{{ fault.status }}">{{ fault.get_status_display }}</span>
+  </div>
+  <div class="row">
+    <span class="badge prio-{{ fault.priority }}">{{ fault.get_priority_display }}</span>
+    {% if fault.is_overdue %}<span class="badge overdue">Overdue {{ fault.due_at|timesince }}</span>
+    {% else %}<small class="muted">Due {{ fault.due_at|date:"j M, H:i" }}</small>{% endif %}
+  </div>
+  <p>{{ fault.description|linebreaksbr }}</p>
+  <dl class="facts">
+    <dt>Where</dt><dd>{{ fault.ward }}{% if fault.village %}, {{ fault.village.name }}{% endif %}{% if fault.address %}<br>{{ fault.address }}{% endif %}</dd>
+    <dt>Resident</dt><dd>{{ fault.reporter_name|default:"–" }}</dd>
+  </dl>
+  <div class="row">
+    {% if fault.latitude %}
+      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination={{ fault.latitude }},{{ fault.longitude }}" target="_blank" rel="noopener">Navigate</a>
+    {% elif fault.address %}
+      <a class="btn" href="https://www.google.com/maps/search/?api=1&query={{ fault.address|urlencode }}%2C%20Tzaneen" target="_blank" rel="noopener">Find address</a>
+    {% endif %}
+    <a class="btn secondary" href="tel:{{ fault.reporter_phone }}">Call resident</a>
+  </div>
+</section>
+
+<form method="post" enctype="multipart/form-data" class="card" style="margin-top:1rem">
+  {% csrf_token %}
+  <h2>Update this job</h2>
+  {{ form.non_field_errors }}
+  {% include "web/_field.html" with field=form.comment %}
+  {% include "web/_field.html" with field=form.photos %}
+  {% include "web/_field.html" with field=form.photo_kind %}
+  {% if status_buttons %}
+    <p class="muted" style="margin-bottom:.5rem">Save with a new status:</p>
+    <div class="status-buttons">
+      {% for value, label in status_buttons %}
+        <button type="submit" class="btn{% if value != 'resolved' %} secondary{% endif %}" name="status" value="{{ value }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+  {% endif %}
+  <button type="submit" class="btn secondary block" name="status" value="" style="margin-top:.75rem">Save note and photos only</button>
+</form>
+
+{% with photos=fault.photos.all %}{% if photos %}
+<section class="card" style="margin-top:1rem">
+  <h2>Photos</h2>
+  <div class="photos">{% for p in photos %}<img src="{{ p.file.url }}" alt="{{ p.get_kind_display }}" loading="lazy">{% endfor %}</div>
+</section>
+{% endif %}{% endwith %}
+
+<section class="card" style="margin-top:1rem">
+  <h2>History</h2>
+  <ol class="timeline">
+    {% for u in fault.updates.all %}
+      <li><strong>{{ u.get_status_display }}</strong> · <small>{{ u.created_at|date:"j M, H:i" }}</small>{% if u.comment %}<br>{{ u.comment }}{% endif %}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "web/field/_layout.html" %}
+{% block title %}Offline{% endblock %}
+{% block appbar_title %}Offline{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>No connection</h1>
+  <p>This page hasn't been saved on your phone yet. Open <a href="{% url 'web:field-jobs' %}">My jobs</a>
+    to see the last saved list, or try again when you have signal.</p>
+  <p class="muted">Saving updates while offline comes in a later version. For now, send updates when you have signal.</p>
+</div>
+{% endblock %}

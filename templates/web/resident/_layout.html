@@ -1,0 +1,10 @@
+{% extends "web/base.html" %}
+{% block header %}
+<header class="topbar">
+  <a class="brand" href="{% url 'web:home' %}">Greater Tzaneen · Report a fault</a>
+  <nav>
+    <a href="{% url 'web:report' %}">Report</a>
+    <a href="{% url 'web:track' %}">Track</a>
+  </nav>
+</header>
+{% endblock %}

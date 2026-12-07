@@ -1,0 +1,28 @@
+{% extends "web/base.html" %}
+{% block title %}Staff login{% endblock %}
+{% block header %}
+<header class="topbar"><span class="brand">GTM Fault Tracker · Staff</span></header>
+{% endblock %}
+{% block content %}
+<form method="post" class="card" style="max-width:420px;margin:2rem auto">
+  {% csrf_token %}
+  <h1>Staff login</h1>
+  {% if form.errors %}<div class="msg error">Your username or password is wrong. Try again.</div>{% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% include "web/_field.html" with field=form.username %}
+  {% include "web/_field.html" with field=form.password %}
+  <button type="submit" class="btn block">Log in</button>
+  <p class="muted" style="margin-top:1rem">Residents don't need to log in: <a href="{% url 'web:home' %}">report or track a fault</a>.</p>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  // After logout, remove job pages the field app saved on this device (they hold residents' details).
+  if (window.caches) {
+    caches.keys().then(function (keys) {
+      keys.filter(function (k) { return k.indexOf("gtm-field-pages") === 0; })
+          .forEach(function (k) { caches.delete(k); });
+    });
+  }
+</script>
+{% endblock %}

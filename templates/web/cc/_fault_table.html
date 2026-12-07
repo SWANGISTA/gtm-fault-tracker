@@ -1,0 +1,11 @@
+<p class="muted">{{ page.paginator.count }} fault{{ page.paginator.count|pluralize }}</p>
+{% include "web/cc/_fault_rows.html" with faults=page.object_list %}
+{% if page.paginator.num_pages > 1 %}
+<nav class="pagination">
+  {% if page.has_previous %}<a class="btn secondary" href="?{{ query }}&page={{ page.previous_page_number }}"
+     hx-get="?{{ query }}&page={{ page.previous_page_number }}" hx-target="#fault-table" hx-push-url="true">Previous</a>{% endif %}
+  <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn secondary" href="?{{ query }}&page={{ page.next_page_number }}"
+     hx-get="?{{ query }}&page={{ page.next_page_number }}" hx-target="#fault-table" hx-push-url="true">Next</a>{% endif %}
+</nav>
+{% endif %}

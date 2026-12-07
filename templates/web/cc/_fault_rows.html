@@ -1,0 +1,21 @@
+{# A compact fault table. Needs `faults`. #}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Ref</th><th>Problem</th><th>Ward</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Due</th></tr></thead>
+  <tbody>
+  {% for f in faults %}
+    <tr class="{% if f.is_overdue %}is-overdue{% endif %}">
+      <td><a class="mono" href="{% url 'web:cc-fault' f.pk %}">{{ f.ref_no }}</a></td>
+      <td>{{ f.category.name }}{% if f.parent_fault %} <small>(duplicate)</small>{% endif %}</td>
+      <td>{{ f.ward.number }}{% if f.village %} <small>{{ f.village.name }}</small>{% endif %}</td>
+      <td><span class="badge status-{{ f.status }}">{{ f.get_status_display }}</span></td>
+      <td><span class="badge prio-{{ f.priority }}">{{ f.get_priority_display }}</span></td>
+      <td>{{ f.assigned_to|default:"<small class='muted'>Nobody</small>" }}</td>
+      <td>{% if f.due_at %}{% if f.is_overdue %}<span class="badge overdue">Overdue {{ f.due_at|timesince }}</span>{% else %}<small>{{ f.due_at|date:"j M H:i" }}</small>{% endif %}{% endif %}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7" class="muted">No faults.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

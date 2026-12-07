@@ -1,0 +1,23 @@
+{% extends "web/resident/_layout.html" %}
+{% block title %}Report or track a fault{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Report a fault to the municipality</h1>
+  <p>Water leaks, power outages, potholes, missed refuse collection and more. No account needed.</p>
+</section>
+<div class="choice">
+  <a class="btn big block" href="{% url 'web:report' %}">Report a new fault</a>
+  <a class="btn big block secondary" href="{% url 'web:track' %}">Track a fault I reported</a>
+</div>
+<div class="card" style="margin-top:1.5rem">
+  <h2>How it works</h2>
+  <ol>
+    <li>Tell us what is wrong and where. A photo helps.</li>
+    <li>You get a reference number like <span class="mono">GTM-2026-00123</span>. Keep it.</li>
+    <li>Track progress with your reference number and phone number.</li>
+    <li>When it is fixed, tell us if the fix worked.</li>
+  </ol>
+  <p class="muted">For emergencies that put life in danger, phone the emergency number instead.</p>
+</div>
+<p class="muted" style="margin-top:1rem"><a href="{% url 'web:privacy' %}">Privacy notice</a> · <a href="{% url 'web:login' %}">Staff login</a></p>
+{% endblock %}

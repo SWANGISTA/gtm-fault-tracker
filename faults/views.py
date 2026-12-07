@@ -1,9 +1,7 @@
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import F
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
-from django.utils.dateparse import parse_date
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -16,6 +14,7 @@ from accounts.models import User
 from . import services
 from .models import Category, Fault, Village, Ward
 from .permissions import IsControlCentre, IsStaff, IsSupervisor, IsTechnician
+from .queries import FilterError, date_range, filter_faults, summary
 from .serializers import (
     CategoryLookupSerializer,
     FaultDetailSerializer,
@@ -95,13 +94,8 @@ class PublicReportView(APIView):
 
 
 def get_public_fault(ref_no, phone):
-    """Find a fault only when the reference number and the reporter's phone both match.
-    Any mismatch gives the same 404, so nobody can test which references exist."""
-    try:
-        phone = services.normalize_phone(phone)
-    except services.RuleError:
-        phone = None
-    fault = Fault.objects.filter(ref_no__iexact=ref_no, reporter_phone=phone).first() if phone else None
+    """Any mismatch gives the same 404, so nobody can test which references exist."""
+    fault = services.find_public_fault(ref_no, phone)
     if fault is None:
         raise Http404("No fault matches that reference number and phone number.")
     return fault
@@ -179,30 +173,10 @@ class FaultListCreateView(generics.ListCreateAPIView):
         return StaffFaultCreateSerializer if self.request.method == "POST" else FaultListSerializer
 
     def get_queryset(self):
-        qs = Fault.objects.select_related(*FAULT_RELATED)
-        p = self.request.query_params
-        if p.get("status"):
-            qs = qs.filter(status__in=p["status"].split(","))
-        for param in ("ward", "department", "category", "priority", "assigned_to"):
-            if p.get(param):
-                field = "ward__number" if param == "ward" else param
-                qs = qs.filter(**{field: p[param]})
-        if p.get("overdue") in ("true", "1"):
-            qs = qs.filter(status__in=Fault.OPEN_STATUSES, due_at__lt=timezone.now())
-        if q := p.get("q", "").strip():
-            qs = qs.filter(Q(ref_no__icontains=q) | Q(reporter_phone__icontains=q)
-                           | Q(reporter_name__icontains=q) | Q(description__icontains=q)
-                           | Q(address__icontains=q))
-        for param, lookup in (("from", "logged_at__date__gte"), ("to", "logged_at__date__lte")):
-            if p.get(param):
-                day = parse_date(p[param])
-                if day is None:
-                    raise ValidationError({param: "Use the format YYYY-MM-DD."})
-                qs = qs.filter(**{lookup: day})
-        ordering = p.get("ordering", "-logged_at")
-        if ordering.lstrip("-") not in ("logged_at", "due_at"):
-            raise ValidationError({"ordering": "Use logged_at, -logged_at, due_at or -due_at."})
-        return qs.order_by(ordering)
+        try:
+            return filter_faults(Fault.objects.select_related(*FAULT_RELATED), self.request.query_params)
+        except FilterError as exc:
+            raise ValidationError(exc.errors)
 
     def create(self, request, *args, **kwargs):
         serializer = StaffFaultCreateSerializer(data=request.data)
@@ -302,42 +276,11 @@ class SummaryReportView(APIView):
     permission_classes = [IsSupervisor]
 
     def get(self, request):
-        qs = Fault.objects.all()
         p = request.query_params
-        for param, lookup in (("from", "logged_at__date__gte"), ("to", "logged_at__date__lte")):
-            if p.get(param):
-                day = parse_date(p[param])
-                if day is None:
-                    raise ValidationError({param: "Use the format YYYY-MM-DD."})
-                qs = qs.filter(**{lookup: day})
+        try:
+            qs = date_range(Fault.objects.all(), p)
+        except FilterError as exc:
+            raise ValidationError(exc.errors)
         if p.get("department"):
             qs = qs.filter(department_id=p["department"])
-
-        now = timezone.now()
-        open_q = Q(status__in=Fault.OPEN_STATUSES)
-        overdue_q = open_q & Q(due_at__lt=now)
-        done = qs.filter(resolved_at__isnull=False)
-        done_total = done.count()
-        met = done.filter(resolved_at__lte=F("due_at")).count()
-
-        def grouped(field, label):
-            rows = (qs.values(field).annotate(total=Count("id"), open=Count("id", filter=open_q),
-                                             overdue=Count("id", filter=overdue_q))
-                    .order_by(field))
-            return [{label: r[field], "total": r["total"], "open": r["open"], "overdue": r["overdue"]}
-                    for r in rows]
-
-        return Response({
-            "total": qs.count(),
-            "open": qs.filter(open_q).count(),
-            "overdue": qs.filter(overdue_q).count(),
-            "by_status": {r["status"]: r["n"] for r in qs.values("status").annotate(n=Count("id"))},
-            "by_ward": grouped("ward__number", "ward"),
-            "by_department": grouped("department__name", "department"),
-            "by_category": grouped("category__name", "category"),
-            "sla": {
-                "resolved": done_total,
-                "met": met,
-                "met_percent": round(100 * met / done_total, 1) if done_total else None,
-            },
-        })
+        return Response(summary(qs))

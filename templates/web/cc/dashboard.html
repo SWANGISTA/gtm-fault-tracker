@@ -1,0 +1,41 @@
+{% extends "web/cc/_layout.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="row between"><h1>Dashboard</h1><a class="btn" href="{% url 'web:cc-fault-new' %}">Log a call</a></div>
+
+<div class="tiles">
+  <a class="card tile" href="{% url 'web:cc-faults' %}?status=logged,assigned,in_progress,on_hold,reopened">
+    <div class="num">{{ open_count }}</div><div class="muted">Open faults</div></a>
+  <a class="card tile alert" href="{% url 'web:cc-faults' %}?overdue=true&ordering=due_at">
+    <div class="num">{{ overdue_count }}</div><div class="muted">Overdue</div></a>
+  <a class="card tile" href="{% url 'web:cc-faults' %}?status=logged,reopened&ordering=due_at">
+    <div class="num">{{ unassigned_count }}</div><div class="muted">Not assigned</div></a>
+  <div class="card tile"><div class="num">{{ today_count }}</div><div class="muted">Logged today</div></div>
+  <div class="card tile"><div class="num">{% if sla_30.met_percent is not None %}{{ sla_30.met_percent }}%{% else %}–{% endif %}</div>
+    <div class="muted">Fixed within SLA, last 30 days ({{ sla_30.met }} of {{ sla_30.resolved }})</div></div>
+</div>
+
+<div class="grid halves" style="margin-top:1rem">
+  <section class="card">
+    <h2>Overdue, most urgent first</h2>
+    {% include "web/cc/_fault_rows.html" with faults=overdue %}
+  </section>
+  <section class="card">
+    <h2>Needs assigning</h2>
+    {% include "web/cc/_fault_rows.html" with faults=needs_assigning %}
+  </section>
+</div>
+
+<section class="card" style="margin-top:1rem">
+  <h2>By department</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Department</th><th>Open</th><th>Overdue</th></tr></thead>
+    <tbody>
+    {% for d in by_department %}
+      <tr><td><a href="{% url 'web:cc-faults' %}?department={{ d.pk }}&status=logged,assigned,in_progress,on_hold,reopened">{{ d.name }}</a></td>
+        <td>{{ d.open }}</td><td>{% if d.overdue %}<span class="badge overdue">{{ d.overdue }}</span>{% else %}0{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

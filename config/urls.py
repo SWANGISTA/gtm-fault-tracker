@@ -26,6 +26,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health", health),
     path("api/v1/", include("faults.urls")),
+    path("", include("web.urls")),
 ]
 
 if settings.DEBUG:

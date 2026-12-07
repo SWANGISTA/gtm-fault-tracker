@@ -1,0 +1,28 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b6b4b">
+  <title>{% block title %}Report a fault{% endblock %} · GTM Fault Tracker</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" href="{% static 'icons/icon-192.png' %}">
+  {% block head %}{% endblock %}
+  <script src="{% static 'js/app.js' %}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% if DEMO_BANNER %}
+    <div class="demo-banner">Demo system. Not yet an official Greater Tzaneen Municipality service.</div>
+  {% endif %}
+  {% block header %}{% endblock %}
+  <main class="container {% block container_class %}{% endblock %}">
+    {% if messages %}
+      <ul class="messages" role="status">
+        {% for message in messages %}<li class="msg {{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

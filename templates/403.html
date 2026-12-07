@@ -1,0 +1,17 @@
+{% extends "web/base.html" %}
+{% block title %}No access{% endblock %}
+{% block header %}
+<header class="topbar"><a class="brand" href="{% url 'web:home' %}">GTM Fault Tracker</a></header>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>You don't have access to this page</h1>
+  <p>Your role doesn't include this part of the system.</p>
+  {% if user.is_authenticated %}
+    <p class="row"><a class="btn" href="{% url 'web:start' %}">Go to my start page</a></p>
+    <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}<button class="linklike">Log out</button></form>
+  {% else %}
+    <p><a class="btn" href="{% url 'web:login' %}">Log in</a></p>
+  {% endif %}
+</div>
+{% endblock %}

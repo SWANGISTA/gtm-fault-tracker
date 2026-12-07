@@ -1,0 +1,22 @@
+{% extends "web/field/_layout.html" %}
+{% block title %}My jobs{% endblock %}
+{% block appbar_title %}My jobs ({{ jobs|length }}){% endblock %}
+{% block content %}
+{% for f in jobs %}
+  <a class="card job" href="{% url 'web:field-job' f.pk %}">
+    <div class="row between">
+      <strong>{{ f.category.name }}</strong>
+      <span class="badge status-{{ f.status }}">{{ f.get_status_display }}</span>
+    </div>
+    <div class="meta">{{ f.ward }}{% if f.village %} · {{ f.village.name }}{% endif %}{% if f.address %} · {{ f.address }}{% endif %}</div>
+    <div class="row" style="margin-top:.35rem">
+      <span class="mono"><small>{{ f.ref_no }}</small></span>
+      <span class="badge prio-{{ f.priority }}">{{ f.get_priority_display }}</span>
+      {% if f.is_overdue %}<span class="badge overdue">Overdue {{ f.due_at|timesince }}</span>
+      {% else %}<small class="muted">Due in {{ f.due_at|timeuntil }}</small>{% endif %}
+    </div>
+  </a>
+{% empty %}
+  <div class="card"><h2>No open jobs</h2><p class="muted">New jobs appear here when the Control Centre assigns them to you.</p></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,113 @@
+{% extends "web/cc/_layout.html" %}
+{% block title %}{{ fault.ref_no }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'web:cc-faults' %}">← All faults</a></p>
+<div class="row between">
+  <h1 class="mono" style="margin:0">{{ fault.ref_no }}</h1>
+  <div class="row">
+    <span class="badge status-{{ fault.status }}">{{ fault.get_status_display }}</span>
+    <span class="badge prio-{{ fault.priority }}">{{ fault.get_priority_display }} priority</span>
+    {% if fault.is_overdue %}<span class="badge overdue">Overdue by {{ fault.due_at|timesince }}</span>{% endif %}
+  </div>
+</div>
+
+<div class="grid two" style="margin-top:1rem">
+  <div class="stack">
+    <section class="card">
+      <h2>{{ fault.category.name }}</h2>
+      <p>{{ fault.description|linebreaksbr }}</p>
+      <dl class="facts">
+        <dt>Department</dt><dd>{{ fault.department.name }}</dd>
+        <dt>Where</dt><dd>{{ fault.ward }}{% if fault.village %}, {{ fault.village.name }}{% endif %}{% if fault.address %}<br>{{ fault.address }}{% endif %}
+          {% if fault.latitude %}<br><a href="https://www.google.com/maps/search/?api=1&query={{ fault.latitude }},{{ fault.longitude }}" target="_blank" rel="noopener">Open in Google Maps</a>{% endif %}</dd>
+        <dt>Logged</dt><dd>{{ fault.logged_at|date:"j M Y, H:i" }} via {{ fault.get_channel_display }}</dd>
+        <dt>Due</dt><dd>{{ fault.due_at|date:"j M Y, H:i" }} <small>({{ fault.category.sla_hours }} h SLA)</small></dd>
+        {% if fault.resolved_at %}<dt>Resolved</dt><dd>{{ fault.resolved_at|date:"j M Y, H:i" }}</dd>{% endif %}
+        {% if fault.resolution_notes %}<dt>Resolution</dt><dd>{{ fault.resolution_notes }}</dd>{% endif %}
+        <dt>Resident confirmed</dt><dd>{% if fault.resident_confirmed is None %}<span class="muted">No answer yet</span>{% elif fault.resident_confirmed %}Yes, fixed{% else %}No, not fixed{% endif %}</dd>
+        <dt>Assigned to</dt><dd>{{ fault.assigned_to|default:"Nobody yet" }}</dd>
+        {% if fault.parent_fault %}<dt>Duplicate of</dt><dd><a class="mono" href="{% url 'web:cc-fault' fault.parent_fault.pk %}">{{ fault.parent_fault.ref_no }}</a></dd>{% endif %}
+        {% with dups=fault.duplicates.all %}{% if dups %}<dt>Duplicates</dt><dd>{% for d in dups %}<a class="mono" href="{% url 'web:cc-fault' d.pk %}">{{ d.ref_no }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}{% endwith %}
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Reporter</h2>
+      <dl class="facts">
+        <dt>Name</dt><dd>{{ fault.reporter_name|default:"–" }}</dd>
+        <dt>Phone</dt><dd><a href="tel:{{ fault.reporter_phone }}">{{ fault.reporter_phone }}</a></dd>
+        {% if fault.reporter_email %}<dt>Email</dt><dd>{{ fault.reporter_email }}</dd>{% endif %}
+      </dl>
+    </section>
+
+    {% with photos=fault.photos.all %}{% if photos %}
+    <section class="card">
+      <h2>Photos</h2>
+      <div class="photos">
+        {% for p in photos %}<a href="{{ p.file.url }}" target="_blank" rel="noopener" title="{{ p.get_kind_display }}"><img src="{{ p.file.url }}" alt="{{ p.get_kind_display }}" loading="lazy"></a>{% endfor %}
+      </div>
+    </section>
+    {% endif %}{% endwith %}
+
+    <section class="card">
+      <h2>History</h2>
+      <ol class="timeline">
+        {% for u in fault.updates.all %}
+          <li><strong>{{ u.get_status_display }}</strong> · <small>{{ u.created_at|date:"j M Y, H:i" }} · {{ u.updated_by|default:"Resident / system" }}</small>
+            {% if u.comment %}<br>{{ u.comment }}{% endif %}</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+
+  <aside class="card actions">
+    <h2>Actions</h2>
+    {% if status_buttons %}
+    <form method="post" action="{% url 'web:cc-fault-action' fault.pk 'status' %}">
+      {% csrf_token %}
+      <label for="status-comment">Change status</label>
+      <textarea id="status-comment" name="comment" rows="2" placeholder="Reason (needed for On hold, Resolved, Rejected, Reopened)"></textarea>
+      <div class="status-buttons" style="margin-top:.5rem">
+        {% for value, label in status_buttons %}
+          <button class="btn {% if value == 'rejected' %}danger{% else %}secondary{% endif %}" name="status" value="{{ value }}"
+                  {% if value == 'rejected' or value == 'closed' %}data-confirm="Mark this fault as {{ label }}?"{% endif %}>{{ label }}</button>
+        {% endfor %}
+      </div>
+    </form>
+    {% endif %}
+
+    {% if can_assign %}
+    <form method="post" action="{% url 'web:cc-fault-action' fault.pk 'assign' %}">
+      {% csrf_token %}
+      <label for="{{ assign_form.technician.id_for_label }}">Assign technician <small>({{ fault.department.name }})</small></label>
+      {{ assign_form.technician }}
+      <button class="btn" style="margin-top:.5rem">{% if fault.assigned_to %}Reassign{% else %}Assign{% endif %}</button>
+    </form>
+    {% endif %}
+
+    <form method="post" action="{% url 'web:cc-fault-action' fault.pk 'priority' %}">
+      {% csrf_token %}
+      <label for="{{ priority_form.priority.id_for_label }}">Priority</label>
+      <div class="row">{{ priority_form.priority }}<button class="btn secondary">Save</button></div>
+    </form>
+
+    <form method="post" action="{% url 'web:cc-fault-action' fault.pk 'note' %}">
+      {% csrf_token %}
+      <label for="note">Add a note</label>
+      <textarea id="note" name="comment" rows="2" placeholder="For example: resident phoned again"></textarea>
+      <button class="btn secondary" style="margin-top:.5rem">Add note</button>
+    </form>
+
+    {% if not fault.parent_fault %}
+    <form method="post" action="{% url 'web:cc-fault-action' fault.pk 'duplicate' %}">
+      {% csrf_token %}
+      <details><summary>Mark as a duplicate</summary>
+        <label for="{{ duplicate_form.parent_ref_no.id_for_label }}" style="margin-top:.5rem">{{ duplicate_form.parent_ref_no.label }}</label>
+        {{ duplicate_form.parent_ref_no }}
+        <button class="btn secondary" style="margin-top:.5rem">Link</button>
+      </details>
+    </form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

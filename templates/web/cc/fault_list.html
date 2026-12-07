@@ -1,0 +1,42 @@
+{% extends "web/cc/_layout.html" %}
+{% block title %}Faults{% endblock %}
+{% block content %}
+<div class="row between"><h1>Faults</h1><a class="btn" href="{% url 'web:cc-fault-new' %}">Log a call</a></div>
+
+{# Filters update the table as you change them (HTMX); the form also works as a normal GET form. #}
+<form class="card filters" method="get" action="{% url 'web:cc-faults' %}"
+      hx-get="{% url 'web:cc-faults' %}" hx-target="#fault-table" hx-push-url="true"
+      hx-trigger="change, input from:#q delay:400ms, submit">
+  <div><label for="q">Search</label>
+    <input type="search" id="q" name="q" value="{{ params.q }}" placeholder="Ref, phone, name, text"></div>
+  <div><label for="f-status">Status</label>
+    <select id="f-status" name="status"><option value="">Any</option>
+      <option value="logged,assigned,in_progress,on_hold,reopened" {% if params.status == "logged,assigned,in_progress,on_hold,reopened" %}selected{% endif %}>All open</option>
+      {% for value, label in statuses %}<option value="{{ value }}" {% if params.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f-dept">Department</label>
+    <select id="f-dept" name="department"><option value="">Any</option>
+      {% for d in departments %}<option value="{{ d.pk }}" {% if params.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f-ward">Ward</label>
+    <select id="f-ward" name="ward"><option value="">Any</option>
+      {% for w in wards %}<option value="{{ w.number }}" {% if params.ward == w.number|stringformat:"s" %}selected{% endif %}>{{ w }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f-prio">Priority</label>
+    <select id="f-prio" name="priority"><option value="">Any</option>
+      {% for value, label in priorities %}<option value="{{ value }}" {% if params.priority == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f-order">Sort</label>
+    <select id="f-order" name="ordering">
+      <option value="-logged_at">Newest first</option>
+      <option value="logged_at" {% if params.ordering == "logged_at" %}selected{% endif %}>Oldest first</option>
+      <option value="due_at" {% if params.ordering == "due_at" %}selected{% endif %}>Due soonest</option>
+    </select></div>
+  <div><label class="check"><input type="checkbox" name="overdue" value="true" {% if params.overdue %}checked{% endif %}> Overdue only</label></div>
+  <noscript><button class="btn" type="submit">Filter</button></noscript>
+</form>
+
+<section class="card" style="margin-top:1rem" id="fault-table">
+  {% include "web/cc/_fault_table.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "web/resident/_layout.html" %}
+{% block title %}Track a fault{% endblock %}
+{% block content %}
+<h1>Track a fault</h1>
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors.0 }}</div>{% endif %}
+  {% include "web/_field.html" with field=form.ref_no %}
+  {% include "web/_field.html" with field=form.phone %}
+  <button type="submit" class="btn block">Show progress</button>
+</form>
+{% endblock %}

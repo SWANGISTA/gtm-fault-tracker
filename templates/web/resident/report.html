@@ -1,0 +1,35 @@
+{% extends "web/resident/_layout.html" %}
+{% block title %}Report a fault{% endblock %}
+{% block content %}
+<h1>Report a fault</h1>
+<form method="post" enctype="multipart/form-data" class="card" novalidate>
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <h2>What and where</h2>
+  {% include "web/_field.html" with field=form.category %}
+  {% include "web/_field.html" with field=form.description %}
+  {% include "web/_field.html" with field=form.ward %}
+  {% include "web/_field.html" with field=form.village %}
+  {% include "web/_field.html" with field=form.address %}
+  <div class="field">
+    {{ form.latitude }}{{ form.longitude }}
+    <button type="button" class="btn secondary" id="use-location">Use my location</button>
+    <div class="help" id="location-status" aria-live="polite">Helps the technician find the spot.</div>
+  </div>
+  {% include "web/_field.html" with field=form.photo %}
+
+  <h2>Your details</h2>
+  <p class="muted">We use these only to update you about this fault.</p>
+  {% include "web/_field.html" with field=form.reporter_name %}
+  {% include "web/_field.html" with field=form.reporter_phone %}
+  {% include "web/_field.html" with field=form.reporter_email %}
+  {% include "web/_field.html" with field=form.website hidden_trap=True %}
+  <div class="field{% if form.consent.errors %} has-error{% endif %}">
+    <label class="check">{{ form.consent }}
+      <span>{{ form.consent.label }} <a href="{% url 'web:privacy' %}" target="_blank" rel="noopener">Read the privacy notice</a>.</span>
+    </label>
+    {{ form.consent.errors }}
+  </div>
+  <button type="submit" class="btn big block">Send report</button>
+</form>
+{% endblock %}

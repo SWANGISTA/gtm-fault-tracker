@@ -1,0 +1,44 @@
+{% extends "web/resident/_layout.html" %}
+{% block title %}{{ fault.ref_no }}{% endblock %}
+{% block content %}
+<div class="card stack">
+  <div class="row between">
+    <h1 class="mono" style="margin:0">{{ fault.ref_no }}</h1>
+    <span class="badge status-{{ fault.status }}">{{ fault.get_status_display }}</span>
+  </div>
+  <dl class="facts">
+    <dt>Problem</dt><dd>{{ fault.category.name }}</dd>
+    <dt>Where</dt><dd>{{ fault.ward }}{% if fault.village %}, {{ fault.village.name }}{% endif %}{% if fault.address %}<br>{{ fault.address }}{% endif %}</dd>
+    <dt>Reported</dt><dd>{{ fault.logged_at|date:"j M Y, H:i" }}</dd>
+    {% if fault.resolved_at %}<dt>Fixed</dt><dd>{{ fault.resolved_at|date:"j M Y, H:i" }}</dd>{% endif %}
+    {% if fault.resolution_notes %}<dt>What was done</dt><dd>{{ fault.resolution_notes }}</dd>{% endif %}
+  </dl>
+</div>
+
+{% if can_confirm %}
+<form method="post" action="{% url 'web:confirm' %}" class="card" style="margin-top:1rem">
+  {% csrf_token %}
+  <input type="hidden" name="ref_no" value="{{ fault.ref_no }}">
+  <input type="hidden" name="phone" value="{{ phone }}">
+  <h2>Is it fixed?</h2>
+  <p>The team marked this fault as fixed. Please tell us if that is right.</p>
+  {% include "web/_field.html" with field=confirm_form.comment %}
+  <div class="row">
+    <button type="submit" name="fixed" value="yes" class="btn">Yes, it is fixed</button>
+    <button type="submit" name="fixed" value="no" class="btn danger">No, it is not fixed</button>
+  </div>
+</form>
+{% elif fault.resident_confirmed %}
+<p class="msg success" style="margin-top:1rem">You confirmed the fix. Thank you.</p>
+{% endif %}
+
+<div class="card" style="margin-top:1rem">
+  <h2>Progress</h2>
+  <ol class="timeline">
+    {% for update in fault.updates.all %}
+      <li><strong>{{ update.get_status_display }}</strong><br><small>{{ update.created_at|date:"j M Y, H:i" }}</small></li>
+    {% endfor %}
+  </ol>
+</div>
+<p style="margin-top:1rem"><a href="{% url 'web:track' %}">Track another fault</a></p>
+{% endblock %}

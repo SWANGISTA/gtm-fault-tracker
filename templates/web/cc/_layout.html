@@ -1,0 +1,20 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block container_class %}wide{% endblock %}
+{% block head %}<script src="{% static 'vendor/htmx.min.js' %}" defer></script>{% endblock %}
+{% block header %}
+{% with current=request.resolver_match.url_name %}
+<header class="topbar">
+  <a class="brand" href="{% url 'web:cc-dashboard' %}">GTM Control Centre</a>
+  <nav>
+    <a href="{% url 'web:cc-dashboard' %}" class="{% if current == 'cc-dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="{% url 'web:cc-faults' %}" class="{% if current == 'cc-faults' or current == 'cc-fault' %}active{% endif %}">Faults</a>
+    <a href="{% url 'web:cc-fault-new' %}" class="{% if current == 'cc-fault-new' %}active{% endif %}">Log a call</a>
+    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+  </nav>
+  <form method="post" action="{% url 'web:logout' %}">
+    {% csrf_token %}<small>{{ user }} ({{ user_role }})</small> · <button class="linklike">Log out</button>
+  </form>
+</header>
+{% endwith %}
+{% endblock %}

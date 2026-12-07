@@ -1,0 +1,11 @@
+{# One form field: label, input, help text and errors. Usage: {% include "web/_field.html" with field=form.x %} #}
+<div class="field{% if field.errors %} has-error{% endif %}{% if hidden_trap %} hp{% endif %}"{% if hidden_trap %} aria-hidden="true"{% endif %}>
+  {% if field.field.widget.input_type == "checkbox" %}
+    <label class="check">{{ field }} <span>{{ field.label }}</span></label>
+  {% else %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <small>(optional)</small>{% endif %}</label>
+    {{ field }}
+  {% endif %}
+  {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+  {{ field.errors }}
+</div>

@@ -45,6 +45,28 @@ village-to-ward list and councillors with the GTM IDP figures, then re-run `seed
 (it updates existing rows). Dummy faults use fake phone numbers (`000…`) and
 `example.com` emails, and create a dummy team (`demo.*` users) that cannot log in.
 
+## Frontends
+
+Server-rendered Django templates (`templates/web/`, views in `web/`), one stylesheet
+(`static/css/app.css`) and a little JavaScript (`static/js/app.js`). HTMX 2.0.4 is vendored in
+`static/vendor/` and used only for the Control Centre's live fault filters. Every page also works
+without JavaScript. The pages call the same `faults/services.py` rules as the API.
+
+| Area | URL | Who | Screens |
+|---|---|---|---|
+| Resident site | `/` | Public, no login | Report a fault (photo, "use my location", consent), reference number, track (ref + phone), confirm fix, privacy notice |
+| Staff login | `/login/` | Staff | Sends technicians to `/field/`, agents and supervisors to `/cc/` |
+| Control Centre | `/cc/` | Agents, supervisors | Dashboard, fault list with filters, fault detail (assign, priority, status, note, duplicate), log a call |
+| Field app (PWA) | `/field/` | Technicians | My jobs, job detail with Navigate and Call buttons, update with camera photos |
+
+- **Install the field app:** open `/field/` on an Android phone in Chrome and choose *Install app* /
+  *Add to Home screen*. Installing needs HTTPS (or `localhost`), so test installs once the app is deployed.
+- **Photos** are shrunk in the browser (longest side 1600 px) before upload to save data.
+- **Offline:** the field app keeps the last copy of each page it opened; saving updates offline is Phase 6.
+- **Spam:** the report form is rate-limited per IP and has a hidden spam-trap field. A CAPTCHA can be added
+  when the site is public.
+- **Demo banner:** every page says it is a demo until `DEMO_BANNER=False` is set in `.env`.
+
 ## API (`/api/v1/`)
 
 Staff endpoints need a JWT: `POST /auth/token` with `username` and `password`, then send

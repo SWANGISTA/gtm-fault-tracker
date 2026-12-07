@@ -1,0 +1,14 @@
+{% extends "web/resident/_layout.html" %}
+{% block title %}Fault reported{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Thank you, your fault is reported</h1>
+  <p>Your reference number is:</p>
+  <div class="ref-box">{{ ref_no }}</div>
+  <p>Write it down or take a screenshot. You need it, with your phone number, to track this fault.</p>
+  <div class="choice">
+    <a class="btn block" href="{% url 'web:track' %}?ref={{ ref_no|urlencode }}">Track this fault</a>
+    <a class="btn block secondary" href="{% url 'web:report' %}">Report another fault</a>
+  </div>
+</div>
+{% endblock %}
