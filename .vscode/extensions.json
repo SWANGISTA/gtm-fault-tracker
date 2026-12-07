@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "charliermarsh.ruff",
+    "batisteo.vscode-django",
+    "eamodio.gitlens",
+    "ms-azuretools.vscode-docker",
+    "mtxr.sqltools",
+    "humao.rest-client"
+  ]
+}
