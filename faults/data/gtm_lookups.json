@@ -1,0 +1,70 @@
+{
+  "_note": "SAMPLE DATA. Departments, categories and SLA hours are a starting point to agree with GTM. Ward numbers 1-35 match GTM's ward count, but councillors are blank and each village's ward is a placeholder: replace them with the ward and village list from the GTM IDP before any demo to GTM. Re-run 'python manage.py seed_lookups' after editing; it updates existing rows and adds new ones.",
+  "departments": [
+    {
+      "name": "Electrical Engineering Services",
+      "manager_email": "",
+      "categories": [
+        {"name": "Power outage (single property)", "sla_hours": 24, "default_priority": "normal"},
+        {"name": "Power outage (whole area)", "sla_hours": 8, "default_priority": "urgent"},
+        {"name": "Exposed or fallen cable", "sla_hours": 4, "default_priority": "urgent"},
+        {"name": "Streetlight not working", "sla_hours": 72, "default_priority": "low"},
+        {"name": "Prepaid meter fault", "sla_hours": 48, "default_priority": "normal"}
+      ]
+    },
+    {
+      "name": "Water and Sanitation",
+      "manager_email": "",
+      "categories": [
+        {"name": "Burst water pipe", "sla_hours": 24, "default_priority": "high"},
+        {"name": "No water supply", "sla_hours": 24, "default_priority": "high"},
+        {"name": "Water leak", "sla_hours": 48, "default_priority": "normal"},
+        {"name": "Blocked sewer", "sla_hours": 24, "default_priority": "normal"},
+        {"name": "Sewer overflow", "sla_hours": 12, "default_priority": "high"}
+      ]
+    },
+    {
+      "name": "Engineering Services (Roads and Stormwater)",
+      "manager_email": "",
+      "categories": [
+        {"name": "Pothole", "sla_hours": 168, "default_priority": "normal"},
+        {"name": "Gravel road needs grading", "sla_hours": 336, "default_priority": "low"},
+        {"name": "Blocked stormwater drain", "sla_hours": 72, "default_priority": "normal"},
+        {"name": "Damaged road sign", "sla_hours": 168, "default_priority": "low"}
+      ]
+    },
+    {
+      "name": "Community Services (Waste and Parks)",
+      "manager_email": "",
+      "categories": [
+        {"name": "Missed refuse collection", "sla_hours": 48, "default_priority": "normal"},
+        {"name": "Illegal dumping", "sla_hours": 120, "default_priority": "low"},
+        {"name": "Fallen tree", "sla_hours": 24, "default_priority": "high"},
+        {"name": "Overgrown park or verge", "sla_hours": 336, "default_priority": "low"}
+      ]
+    }
+  ],
+  "ward_count": 35,
+  "villages": [
+    {"name": "Tzaneen Town", "ward": 14},
+    {"name": "Nkowankowa", "ward": 16},
+    {"name": "Lenyenye", "ward": 30},
+    {"name": "Letsitele", "ward": 20},
+    {"name": "Haenertsburg", "ward": 13},
+    {"name": "Dan", "ward": 17},
+    {"name": "Khujwana", "ward": 7},
+    {"name": "Shiluvane", "ward": 26},
+    {"name": "Mariveni", "ward": 22},
+    {"name": "Julesburg", "ward": 23},
+    {"name": "Burgersdorp", "ward": 2},
+    {"name": "Mokgoloboto", "ward": 31},
+    {"name": "Moime", "ward": 4},
+    {"name": "Mafarana", "ward": 21},
+    {"name": "Lephepane", "ward": 33},
+    {"name": "Bonn", "ward": 25},
+    {"name": "Sedan", "ward": 28},
+    {"name": "Rita", "ward": 32},
+    {"name": "Mohlaba Cross", "ward": 27},
+    {"name": "Topanama", "ward": 6}
+  ]
+}

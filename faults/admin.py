@@ -1,3 +1,136 @@
 from django.contrib import admin
+from django.utils import timezone
 
-# Register your models here.
+from .models import Category, Department, Fault, FaultPhoto, FaultUpdate, Village, Ward
+
+
+# ---------------------------------------------------------------------------
+# Lookups
+# ---------------------------------------------------------------------------
+
+
+class CategoryInline(admin.TabularInline):
+    model = Category
+    extra = 0
+    fields = ("name", "sla_hours", "default_priority", "is_active")
+
+
+@admin.register(Department)
+class DepartmentAdmin(admin.ModelAdmin):
+    list_display = ("name", "manager_email")
+    search_fields = ("name",)
+    inlines = [CategoryInline]
+
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "department", "sla_hours", "default_priority", "is_active")
+    list_filter = ("department", "default_priority", "is_active")
+    list_editable = ("sla_hours", "default_priority", "is_active")
+    search_fields = ("name",)
+    list_select_related = ("department",)
+
+
+class VillageInline(admin.TabularInline):
+    model = Village
+    extra = 0
+
+
+@admin.register(Ward)
+class WardAdmin(admin.ModelAdmin):
+    list_display = ("number", "name", "councillor_name", "councillor_email", "village_count")
+    search_fields = ("name", "councillor_name", "villages__name")
+    inlines = [VillageInline]
+
+    @admin.display(description="Villages")
+    def village_count(self, obj):
+        return obj.villages.count()
+
+
+@admin.register(Village)
+class VillageAdmin(admin.ModelAdmin):
+    list_display = ("name", "ward")
+    list_filter = ("ward",)
+    search_fields = ("name",)
+    list_select_related = ("ward",)
+
+
+# ---------------------------------------------------------------------------
+# Faults
+# ---------------------------------------------------------------------------
+
+
+class OverdueFilter(admin.SimpleListFilter):
+    title = "SLA"
+    parameter_name = "sla"
+
+    def lookups(self, request, model_admin):
+        return [("overdue", "Overdue"), ("on_time", "Open, within SLA")]
+
+    def queryset(self, request, queryset):
+        open_faults = queryset.filter(status__in=Fault.OPEN_STATUSES)
+        if self.value() == "overdue":
+            return open_faults.filter(due_at__lt=timezone.now())
+        if self.value() == "on_time":
+            return open_faults.filter(due_at__gte=timezone.now())
+        return queryset
+
+
+class FaultUpdateInline(admin.TabularInline):
+    model = FaultUpdate
+    extra = 0
+    fields = ("created_at", "status", "comment", "updated_by")
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("updated_by",)
+
+
+class FaultPhotoInline(admin.TabularInline):
+    model = FaultPhoto
+    extra = 0
+    fields = ("kind", "file", "update", "created_at")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(Fault)
+class FaultAdmin(admin.ModelAdmin):
+    list_display = (
+        "ref_no",
+        "category",
+        "ward",
+        "status",
+        "priority",
+        "assigned_to",
+        "logged_at",
+        "due_at",
+        "overdue",
+    )
+    list_filter = (
+        "status",
+        OverdueFilter,
+        "priority",
+        "department",
+        "category",
+        "ward",
+        "channel",
+    )
+    search_fields = ("ref_no", "reporter_phone", "reporter_name", "description", "address")
+    date_hierarchy = "logged_at"
+    list_select_related = ("category", "ward", "assigned_to")
+    autocomplete_fields = ("category", "ward", "village", "assigned_to", "parent_fault")
+    readonly_fields = ("ref_no",)
+    inlines = [FaultUpdateInline, FaultPhotoInline]
+    fieldsets = (
+        (None, {"fields": ("ref_no", "status", "priority", "assigned_to", "parent_fault")}),
+        ("What and where", {
+            "fields": ("category", "department", "description", "ward", "village", "address",
+                       ("latitude", "longitude")),
+        }),
+        ("Reporter", {"fields": ("reporter_name", "reporter_phone", "reporter_email", "channel")}),
+        ("Timing and outcome", {
+            "fields": ("logged_at", "due_at", "resolved_at", "resolution_notes", "resident_confirmed"),
+        }),
+    )
+
+    @admin.display(boolean=True, description="Overdue")
+    def overdue(self, obj):
+        return obj.is_overdue
