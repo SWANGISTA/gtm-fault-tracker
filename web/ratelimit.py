@@ -1,5 +1,6 @@
 """A small per-IP rate limit for the public web forms (the API uses DRF throttling)."""
 
+from django.conf import settings
 from django.core.cache import cache
 
 LIMITS = {
@@ -9,7 +10,15 @@ LIMITS = {
 
 
 def client_ip(request):
-    # Behind a proxy in production, configure the proxy to set REMOTE_ADDR correctly.
+    """The visitor's address. Behind NUM_PROXIES proxies (Caddy in production), each proxy adds the
+    address it received from to X-Forwarded-For, so the visitor is that many entries from the end.
+    Earlier entries are ignored: a visitor can write anything there."""
+    proxies = getattr(settings, "NUM_PROXIES", 0)
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if proxies and forwarded:
+        hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+        if hops:
+            return hops[-min(proxies, len(hops))]
     return request.META.get("REMOTE_ADDR", "unknown")
 
 

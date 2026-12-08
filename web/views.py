@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -15,7 +15,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from faults import services
-from faults.models import Department, Fault, Priority, Ward
+from faults.models import Department, Fault, FaultPhoto, Priority, Ward
 from faults.queries import FilterError, filter_faults, summary
 
 from . import forms, ratelimit, reports
@@ -397,4 +397,37 @@ def field_service_worker(request):
     body = render_to_string("web/field/sw.js", request=request)
     response = HttpResponse(body, content_type="application/javascript")
     response["Cache-Control"] = "no-cache"
+    return response
+
+
+def _staff_user(request):
+    """The logged-in user: from the session (web pages) or a JWT (API clients)."""
+    if request.user.is_authenticated:
+        return request.user
+    from rest_framework_simplejwt.authentication import JWTAuthentication
+    from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+
+    try:
+        found = JWTAuthentication().authenticate(request)
+    except (InvalidToken, TokenError):
+        return None
+    return found[0] if found else None
+
+
+def protected_media(request, path):
+    """Fault photos, for staff only: Control Centre staff see every photo, a technician only the
+    photos of their own jobs. Everyone else gets "not found", so file names reveal nothing."""
+    user = _staff_user(request)
+    photo = FaultPhoto.objects.select_related("fault").filter(file=path).first()
+    if not (user and photo):
+        raise Http404
+    if not (services.is_control_centre(user)
+            or (services.is_technician(user) and photo.fault.assigned_to_id == user.pk)):
+        raise Http404
+    try:
+        response = FileResponse(photo.file.open("rb"))
+    except FileNotFoundError:
+        raise Http404 from None
+    response["Cache-Control"] = "private, max-age=3600"
+    response["X-Content-Type-Options"] = "nosniff"
     return response

@@ -12,6 +12,7 @@ __pycache__/
 db.sqlite3
 media/
 staticfiles/
+backups/
 
 # Editors / OS
 .vscode/*

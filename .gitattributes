@@ -1,0 +1,6 @@
+# Shell scripts and Docker files run on Linux: keep Unix line endings even on Windows.
+*.sh text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf

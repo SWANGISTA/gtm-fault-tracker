@@ -1,0 +1,70 @@
+# Runs on every push and pull request: lint, checks, the test suite on PostgreSQL, and a build of
+# the Docker image. On a push to main, once those pass, it deploys to the server if the
+# repository variable DEPLOY_HOST is set (see docs/deploy.md, "Automatic deploys").
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gtm
+          POSTGRES_USER: gtm
+          POSTGRES_PASSWORD: gtm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gtm" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SECRET_KEY: ci-only-not-secret
+      DEBUG: "False"
+      DATABASE_URL: postgres://gtm:gtm@localhost:5432/gtm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt ruff
+      - name: Lint
+        run: ruff check --select F,E9 accounts faults web config tests
+      - name: Django checks
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test tests
+      - name: Static files collect cleanly
+        run: python manage.py collectstatic --noinput
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the Docker image
+        run: docker build -t gtm-fault-tracker .
+
+  deploy:
+    needs: [test, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    steps:
+      - name: Pull and restart on the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+          APP_DIR: ${{ vars.DEPLOY_PATH || 'gtm-fault-tracker' }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "$TARGET" \
+            "cd $APP_DIR && git pull --ff-only && docker compose -f compose.prod.yaml up -d --build"

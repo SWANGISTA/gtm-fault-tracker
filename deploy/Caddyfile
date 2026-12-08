@@ -1,0 +1,17 @@
+# Caddy: HTTPS in front of the app. It gets and renews a free Let's Encrypt certificate for
+# DOMAIN by itself (the domain's DNS must point at this server, and ports 80/443 must be open).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Up to 5 photos of 5 MB each per form, plus the rest of the form.
+	request_body {
+		max_size 30MB
+	}
+
+	header {
+		-Server
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
+	}
+
+	reverse_proxy web:8000
+}

@@ -19,6 +19,8 @@ env = environ.Env(
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
+
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
@@ -61,6 +63,10 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+if not (DEBUG or TESTING):
+    # Serves the collected static files in production (no separate web server needed for them).
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+
 ROOT_URLCONF = "config.urls"
 
 TEMPLATES = [
@@ -97,7 +103,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-if len(sys.argv) > 1 and sys.argv[1] == "test":
+if TESTING:
     # The real hasher is deliberately slow; tests create many users, so use a fast one there only.
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
@@ -116,10 +122,74 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Photos. They show residents' property and addresses, so they are never public: in this app
+# they are served only to logged-in staff by web.views.protected_media. Default storage is the
+# local media/ folder (a Docker volume in production). Set S3_BUCKET to keep them in
+# S3-compatible object storage instead (private bucket; links expire after 10 minutes).
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = env.path("MEDIA_ROOT", default=BASE_DIR / "media")
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        # Production: compressed files with a content hash in the name, so browsers can cache
+        # them for a year. Needs `collectstatic`, so it is off for development and tests.
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        if not (DEBUG or TESTING) else "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+if env("S3_BUCKET", default=""):
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": env("S3_BUCKET"),
+            "endpoint_url": env("S3_ENDPOINT_URL", default=None),  # empty = AWS itself
+            "region_name": env("S3_REGION", default=None),
+            "access_key": env("S3_ACCESS_KEY", default=None),
+            "secret_key": env("S3_SECRET_KEY", default=None),
+            "location": "media",
+            "default_acl": "private",
+            "querystring_auth": True,
+            "querystring_expire": 600,
+            "file_overwrite": False,
+        },
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Cache, used for the rate limits. It must be shared by all web workers in production, so the
+# default there is a database table (created by `createcachetable` in deploy/start-web.sh).
+CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://" if (DEBUG or TESTING) else "dbcache://gtm_cache")}
+
+# Number of reverse proxies in front of the app (Caddy in production = 1). Rate limits then read
+# the visitor's address from X-Forwarded-For instead of the proxy's. 0 = no proxy (development).
+NUM_PROXIES = env.int("NUM_PROXIES", default=0)
+
+
+# Production security (DEBUG=False). The proxy (Caddy) handles HTTPS and passes
+# X-Forwarded-Proto, so Django knows a request came in over HTTPS.
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+if not (DEBUG or TESTING):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    SECURE_REDIRECT_EXEMPT = [r"^api/v1/health$"]  # the container health check uses plain HTTP
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Browsers remember "HTTPS only" for this long. Start short; raise to a year once stable.
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=60 * 60 * 24 * 30)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
+    SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+# Logs go to the console, where Docker collects them (`docker compose logs web`).
+# (Tests keep Django's quiet default.)
+LOGGING = {} if TESTING else {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {"django.request": {"level": "WARNING"}, "django.server": {"level": "WARNING"}},
+}
 
 
 # Django REST Framework + JWT
@@ -135,6 +205,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "faults.exceptions.api_exception_handler",
     # Public endpoints are rate-limited per IP address (staff endpoints are not throttled).
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "NUM_PROXIES": NUM_PROXIES or None,
     "DEFAULT_THROTTLE_RATES": {
         "public_report": env("THROTTLE_PUBLIC_REPORT", default="10/hour"),
         "public_read": env("THROTTLE_PUBLIC_READ", default="120/hour"),
@@ -147,7 +218,7 @@ SIMPLE_JWT = {
 }
 
 
-# Email (console in development; SMTP settings come in Phase 5)
+# Email (console in development; SMTP via .env)
 
 _email_backend = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 MAILERS = {"default": {"BACKEND": _email_backend}}

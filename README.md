@@ -12,6 +12,8 @@ faults/      faults, updates, photos (Phase 2 onward)
 templates/   resident and agent pages
 static/      css, js, PWA manifest, service worker
 tests/       test suite
+deploy/      production start script, Caddy (HTTPS) config, backup and restore scripts
+docs/        deployment guide, demo video script, one-page pitch
 ```
 
 ## First-time setup (Windows)
@@ -151,8 +153,35 @@ Staff endpoints need a JWT: `POST /auth/token` with `username` and `password`, t
 - Resolved, On hold, Rejected and Reopened need a comment. Every change writes a `fault_update` row in the
   same transaction; a refused change writes nothing.
 
+## Deployment
+
+One Linux server runs everything with Docker Compose: the app, the background worker, PostgreSQL,
+daily backups, and Caddy for HTTPS with a free, automatically renewed certificate.
+The steps are in **[docs/deploy.md](docs/deploy.md)**. In short:
+
+```sh
+cp .env.production.example .env      # fill in the domain, SECRET_KEY and database password
+docker compose -f compose.prod.yaml up -d --build
+docker compose -f compose.prod.yaml exec web python manage.py createsuperuser
+```
+
+- With `DEBUG=False` the app is HTTPS only: secure cookies, HSTS, and static files served compressed
+  with long caching (WhiteNoise).
+- **Photos are private.** `/media/...` is served only to Control Centre staff and to the technician
+  on that job. Anyone else gets "not found". Optionally, photos can be kept in S3-compatible storage
+  (`S3_BUCKET`).
+- Rate limits read the visitor's address from the proxy (`NUM_PROXIES=1`), and they share a database
+  cache across workers.
+- `python manage.py demo_logins` gives the dummy agent, supervisor and busiest technician temporary
+  passwords for a demo or recording; `--lock` removes them again.
+- Also in `docs/`: the [demo video script](docs/demo-video.md) and the
+  [one-page pitch with cost estimate](docs/pitch.md).
+
 ## Tests
 
 ```powershell
 python manage.py test tests
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, Django checks and the tests on PostgreSQL, and
+builds the Docker image on every push. It can also deploy `main` to the server (see docs/deploy.md).

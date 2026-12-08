@@ -1,9 +1,9 @@
-from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.db import connection
 from django.http import JsonResponse
 from django.urls import include, path
+
+from web.views import protected_media
 
 admin.site.site_header = "GTM Fault Tracker"
 admin.site.site_title = "GTM Fault Tracker"
@@ -26,9 +26,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health", health),
     path("api/v1/", include("faults.urls")),
+    # Photos are private: served to staff only (with S3 storage, photo links go to the bucket).
+    path("media/<path:path>", protected_media, name="protected-media"),
     path("", include("web.urls")),
 ]
-
-if settings.DEBUG:
-    # Photos are served from local disk in development; production uses object storage.
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
