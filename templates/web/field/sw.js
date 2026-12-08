@@ -1,9 +1,11 @@
 {% load static %}/* GTM Field service worker (scope /field/).
- * Phase 4: makes the app installable, caches the app shell, and keeps the last copy of each
- * field page for when there is no signal. Queuing updates offline comes in Phase 6. */
+ * Makes the app installable, caches the app shell, keeps the last copy of each field page
+ * for when there is no signal, and sends updates saved offline (Background Sync). */
 "use strict";
 
-const VERSION = "v1";
+importScripts("{% static 'js/field-queue.js' %}");  // defines self.GTMQueue
+
+const VERSION = "v2";
 const STATIC_CACHE = "gtm-field-static-" + VERSION;
 const PAGE_CACHE = "gtm-field-pages";  // cleared by the login page after logout
 const OFFLINE_URL = "{% url 'web:field-offline' %}";
@@ -12,8 +14,22 @@ const PRECACHE = [
   OFFLINE_URL,
   "{% static 'css/app.css' %}",
   "{% static 'js/app.js' %}",
+  "{% static 'js/field-queue.js' %}",
   "{% static 'icons/icon-192.png' %}",
 ];
+
+// Background Sync: Android Chrome wakes the worker when the connection returns, even if the
+// app is closed. Throwing makes the browser try again later.
+self.addEventListener("sync", (event) => {
+  if (event.tag !== self.GTMQueue.SYNC_TAG) return;
+  event.waitUntil(
+    self.GTMQueue.flush(null, null).then(async (result) => {
+      const pages = await self.clients.matchAll({ type: "window" });
+      pages.forEach((page) => page.postMessage("gtm-queue-changed"));
+      if (result.waiting) throw new Error("Some updates are still waiting");
+    })
+  );
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));

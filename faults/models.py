@@ -220,6 +220,10 @@ class FaultUpdate(models.Model):
         help_text="Blank when the change came from the resident or the system.",
     )
     created_at = models.DateTimeField(default=timezone.now)
+    client_ref = models.CharField(
+        max_length=64, unique=True, null=True, blank=True, editable=False,
+        help_text="ID the field app gave an update saved offline, so a retried send is not applied twice.",
+    )
 
     class Meta:
         ordering = ["created_at"]

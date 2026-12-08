@@ -10,6 +10,8 @@
     <a href="{% url 'web:cc-dashboard' %}" class="{% if current == 'cc-dashboard' %}active{% endif %}">Dashboard</a>
     <a href="{% url 'web:cc-faults' %}" class="{% if current == 'cc-faults' or current == 'cc-fault' %}active{% endif %}">Faults</a>
     <a href="{% url 'web:cc-fault-new' %}" class="{% if current == 'cc-fault-new' %}active{% endif %}">Log a call</a>
+    <a href="{% url 'web:cc-map' %}" class="{% if current == 'cc-map' %}active{% endif %}">Map</a>
+    {% if user_role == "supervisor" or user_role == "admin" %}<a href="{% url 'web:cc-reports' %}" class="{% if current == 'cc-reports' %}active{% endif %}">Reports</a>{% endif %}
     {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
   </nav>
   <form method="post" action="{% url 'web:logout' %}">

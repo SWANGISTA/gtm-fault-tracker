@@ -1,0 +1,143 @@
+{% extends "web/cc/_layout.html" %}
+{% load static humanize %}
+{% block title %}Reports{% endblock %}
+{% block head %}{{ block.super }}<script src="{% static 'js/charts.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="viz">
+<h1>Reports</h1>
+
+{# One filter row scopes every number and chart below. #}
+<form class="card filters" method="get">
+  <div><label for="r-period">Period</label>
+    <select id="r-period" name="period" onchange="this.form.submit()">
+      {% for value, label in periods %}<option value="{{ value }}" {% if value == period %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+  <div><label for="r-dept">Department</label>
+    <select id="r-dept" name="department" onchange="this.form.submit()"><option value="">All departments</option>
+      {% for d in all_departments %}<option value="{{ d.pk }}" {% if d.pk == department_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    </select></div>
+  <noscript><button class="btn">Apply</button></noscript>
+</form>
+<p class="muted" style="margin:.5rem 0 1rem">{{ start_day|date:"j M Y" }} to {{ end_day|date:"j M Y" }}. "Open" and "overdue" are as of now.</p>
+
+<div class="tiles">
+  <div class="card kpi"><div class="sub">New faults</div><div class="num">{{ kpis.new|intcomma }}</div></div>
+  <div class="card kpi"><div class="sub">Fixed</div><div class="num">{{ kpis.fixed|intcomma }}</div></div>
+  <div class="card kpi"><div class="sub">Fixed within SLA</div>
+    <div class="num">{% if kpis.sla_pct is not None %}{{ kpis.sla_pct }}%{% else %}–{% endif %}</div>
+    <div class="sub">{{ kpis.sla_met }} of {{ kpis.fixed }}</div></div>
+  <div class="card kpi"><div class="sub">Open now</div><div class="num">{{ kpis.open|intcomma }}</div></div>
+  <div class="card kpi"><div class="sub">Overdue now</div><div class="num">{{ kpis.overdue|intcomma }}</div>
+    {% if kpis.overdue %}<div class="sub">⚠ needs attention</div>{% endif %}</div>
+</div>
+
+{# 1. Trend: one series, a line with a light wash; the peak is labelled. #}
+<section class="card" style="margin-top:1rem">
+  <h2 class="chart-title">New faults per day</h2>
+  <p class="chart-sub">{{ trend.total|intcomma }} in the last {{ days }} days.</p>
+  {{ trend.points|json_script:"trend-points" }}
+  <div class="chart-scroll">
+  <svg class="line-chart" viewBox="0 0 {{ trend.W }} {{ trend.H }}" data-points="trend-points" tabindex="0"
+       role="img" aria-label="New faults per day, {{ start_day|date:'j M' }} to {{ end_day|date:'j M' }}. Peak {{ trend.peak.n }} on {{ trend.peak.label }}. Use left and right arrows to read each day.">
+    <g class="grid">{% for t in trend.y_ticks %}<line x1="{{ trend.plot_left }}" x2="{{ trend.plot_right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>{% endfor %}</g>
+    {% for t in trend.y_ticks %}<text x="{{ trend.plot_left|add:'-6' }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.label }}</text>{% endfor %}
+    <line class="axis" x1="{{ trend.plot_left }}" x2="{{ trend.plot_right }}" y1="{{ trend.base_y }}" y2="{{ trend.base_y }}"/>
+    {% for p in trend.x_ticks %}<text x="{{ p.x }}" y="{{ trend.H|add:'-6' }}" text-anchor="{% if forloop.first %}start{% elif forloop.last %}end{% else %}middle{% endif %}">{{ p.label }}</text>{% endfor %}
+    <polygon class="wash" points="{{ trend.area }}"/>
+    <polyline class="series" points="{{ trend.line }}"/>
+    {% if trend.peak.n %}
+      <circle class="peak" cx="{{ trend.peak.x }}" cy="{{ trend.peak.y }}" r="4"/>
+      <text class="peak-label" x="{{ trend.peak.x }}" y="{{ trend.peak.y|add:'-9' }}" text-anchor="middle">{{ trend.peak.n }}</text>
+    {% endif %}
+    <line class="crosshair" y1="{{ trend.y_ticks.0.y }}" y2="12" style="display:none"/>
+    <circle class="hover-dot" r="4" style="display:none"/>
+  </svg>
+  </div>
+  <details class="table-view"><summary>Show as table</summary>
+    <div class="table-wrap"><table><thead><tr><th>Day</th><th class="num">New faults</th></tr></thead><tbody>
+      {% for p in trend.points %}<tr><td>{{ p.label }}</td><td class="num">{{ p.n }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+</section>
+
+<div class="grid halves" style="margin-top:1rem">
+  {# 2. Departments: open work split into within SLA / overdue (status red, always labelled). #}
+  <section class="card">
+    <h2 class="chart-title">Open faults by department</h2>
+    <p class="chart-sub">As of now, largest first.</p>
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--series-1)"></span>Within SLA</span>
+      <span><span class="swatch" style="background:var(--critical)"></span>Overdue</span>
+    </div>
+    <div class="bars">
+      {% for d in departments %}
+      <div class="bar-row">
+        <div class="name">{{ d.name }}</div>
+        <div class="bar-track">
+          {% if d.on_time %}<span class="bar s1{% if not d.overdue %} end{% endif %}" style="width:{{ d.on_time_w|floatformat:2 }}%"
+                data-tip="{{ d.on_time }} within SLA" data-tip-label="{{ d.name }}"></span>{% endif %}
+          {% if d.overdue %}<span class="bar crit end" style="width:{{ d.overdue_w|floatformat:2 }}%"
+                data-tip="{{ d.overdue }} overdue" data-tip-label="{{ d.name }}"></span>{% endif %}
+          <span class="bar-value">{{ d.open }}</span>
+        </div>
+      </div>
+      {% empty %}<p class="muted">No departments.</p>{% endfor %}
+    </div>
+    <details class="table-view"><summary>Show as table</summary>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Department</th><th class="num">Open</th><th class="num">Within SLA</th><th class="num">Overdue</th><th class="num">New</th><th class="num">Fixed</th></tr></thead>
+        <tbody>{% for d in departments %}<tr><td>{{ d.name }}</td><td class="num">{{ d.open }}</td><td class="num">{{ d.on_time }}</td><td class="num">{{ d.overdue }}</td><td class="num">{{ d.new }}</td><td class="num">{{ d.fixed }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </section>
+
+  {# 3. SLA performance: a meter list, one ratio per department against its own whole. #}
+  <section class="card">
+    <h2 class="chart-title">Fixed within SLA, by department</h2>
+    <p class="chart-sub">Faults fixed in the period that met their deadline.</p>
+    <div class="bars">
+      {% for d in departments %}
+      <div class="bar-row">
+        <div class="name">{{ d.name }}</div>
+        <div class="bar-track">
+          {% if d.sla_pct is not None %}
+            <span class="meter" data-tip="{{ d.sla_pct }}%" data-tip-label="{{ d.met }} of {{ d.fixed }} fixed on time · {{ d.name }}"
+                  role="img" aria-label="{{ d.name }}: {{ d.sla_pct }}% fixed within SLA"><span style="width:{{ d.sla_pct }}%"></span></span>
+            <span class="bar-value">{{ d.sla_pct }}%</span>
+          {% else %}<span class="muted">Nothing fixed in this period</span>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <details class="table-view"><summary>Show as table</summary>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Department</th><th class="num">Fixed</th><th class="num">On time</th><th class="num">%</th></tr></thead>
+        <tbody>{% for d in departments %}<tr><td>{{ d.name }}</td><td class="num">{{ d.fixed }}</td><td class="num">{{ d.met }}</td><td class="num">{% if d.sla_pct is not None %}{{ d.sla_pct }}%{% else %}–{% endif %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </section>
+</div>
+
+{# 4. Wards: ranked bars, one hue, top 10; every ward in the table view. #}
+<section class="card" style="margin-top:1rem">
+  <h2 class="chart-title">Busiest wards</h2>
+  <p class="chart-sub">New faults in the period, top 10 wards.</p>
+  <div class="bars">
+    {% for w in top_wards %}
+    <div class="bar-row">
+      <div class="name">{{ w.label }}</div>
+      <div class="bar-track">
+        <span class="bar s1 end" style="width:{{ w.w|floatformat:2 }}%" data-tip="{{ w.n }} new faults" data-tip-label="{{ w.label }}"></span>
+        <span class="bar-value">{{ w.n }}</span>
+      </div>
+    </div>
+    {% empty %}<p class="muted">No faults in this period.</p>{% endfor %}
+  </div>
+  <details class="table-view"><summary>Show all {{ wards|length }} wards as a table</summary>
+    <div class="table-wrap"><table><thead><tr><th>Ward</th><th class="num">New faults</th></tr></thead><tbody>
+      {% for w in wards %}<tr><td>{{ w.label }}</td><td class="num">{{ w.n }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+</section>
+</div>
+{% endblock %}

@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <script src="{% static 'js/app.js' %}" defer></script>
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}" {% block body_attrs %}{% endblock %}>
   {% if DEMO_BANNER %}
     <div class="demo-banner">Demo system. Not yet an official Greater Tzaneen Municipality service.</div>
   {% endif %}

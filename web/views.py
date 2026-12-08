@@ -6,17 +6,19 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from faults import services
 from faults.models import Department, Fault, Priority, Ward
 from faults.queries import FilterError, filter_faults, summary
 
-from . import forms, ratelimit
+from . import forms, ratelimit, reports
 
 FAULT_RELATED = ("category", "department", "ward", "village", "assigned_to", "parent_fault")
 
@@ -45,6 +47,7 @@ def role_required(check):
 
 
 control_centre_required = role_required(services.is_control_centre)
+supervisor_required = role_required(services.is_supervisor)
 technician_required = role_required(services.is_technician)
 
 
@@ -259,6 +262,54 @@ def cc_fault_action(request, pk, action):
     return redirect("web:cc-fault", pk=pk)
 
 
+@control_centre_required
+def cc_map(request):
+    return render(request, "web/cc/map.html", {
+        "departments": Department.objects.all(),
+        "params": request.GET,
+    })
+
+
+MAP_LIMIT = 2000
+
+
+@control_centre_required
+def cc_map_data(request):
+    """Faults with coordinates for the map. Same filters as the fault list; open faults by default."""
+    params = request.GET.copy()
+    if not params.get("status"):
+        params["status"] = ",".join(Fault.OPEN_STATUSES)
+    try:
+        qs = filter_faults(Fault.objects.select_related("category", "ward", "assigned_to"), params)
+    except FilterError as exc:
+        return JsonResponse({"error": " ".join(exc.errors.values())}, status=400)
+    qs = qs.filter(latitude__isnull=False, longitude__isnull=False)
+    total = qs.count()
+    faults = [{
+        "id": f.pk, "ref": f.ref_no, "lat": float(f.latitude), "lng": float(f.longitude),
+        "category": f.category.name, "ward": f.ward.number, "status": f.status,
+        "status_label": f.get_status_display(), "priority": f.get_priority_display(),
+        "overdue": f.is_overdue, "assigned": str(f.assigned_to) if f.assigned_to else None,
+        "url": reverse("web:cc-fault", args=[f.pk]),
+    } for f in qs[:MAP_LIMIT]]
+    return JsonResponse({"faults": faults, "total": total, "shown": len(faults)})
+
+
+@supervisor_required
+def cc_reports(request):
+    period = request.GET.get("period", reports.DEFAULT_PERIOD)
+    if period not in reports.PERIODS:
+        period = reports.DEFAULT_PERIOD
+    dept = request.GET.get("department", "")
+    dept_id = int(dept) if dept.isdigit() else None
+    context = reports.build(period, dept_id)
+    context.update({
+        "period": period, "periods": [("7", "Last 7 days"), ("30", "Last 30 days"), ("90", "Last 90 days")],
+        "department_id": dept_id, "all_departments": Department.objects.all(),
+    })
+    return render(request, "web/cc/reports.html", context)
+
+
 # ---------------------------------------------------------------------------
 # Field app (technicians)
 # ---------------------------------------------------------------------------
@@ -293,6 +344,44 @@ def field_job(request, pk):
                 messages.error(request, str(exc))
     return render(request, "web/field/job.html",
                   {"fault": fault, "form": form, "status_buttons": status_buttons(request.user, fault)})
+
+
+@require_POST
+def field_job_sync(request, pk):
+    """Receive one update from the field app's queue (sent straight away, or later when
+    the phone was offline). Always answers JSON so the app can tell what happened:
+    200 saved (or already saved), 400 refused by the rules (shown to the technician),
+    401 logged out, 403 wrong role, 404 no longer this technician's job."""
+    user = request.user
+    if not user.is_authenticated:
+        return JsonResponse({"ok": False, "error": "Please log in again to send your saved updates."}, status=401)
+    if not services.is_technician(user):
+        return JsonResponse({"ok": False, "error": "Only technicians can send job updates."}, status=403)
+    fault = Fault.objects.filter(pk=pk, assigned_to=user).first()
+    if fault is None:
+        return JsonResponse({"ok": False, "error": "This job is no longer assigned to you."}, status=404)
+
+    form = forms.FieldUpdateForm(request.POST, request.FILES)
+    if not form.is_valid():
+        errors = [str(e) for errs in form.errors.values() for e in errs]
+        return JsonResponse({"ok": False, "error": " ".join(errors)}, status=400)
+    data = form.cleaned_data
+    comment = data["comment"]
+    saved_at = parse_datetime(request.POST.get("saved_at", ""))
+    if saved_at and timezone.now() - saved_at > timedelta(minutes=2):
+        when = timezone.localtime(saved_at).strftime("%d %b %H:%M")
+        comment = f"{comment} (saved offline at {when})".strip()
+    client_ref = (request.POST.get("client_ref") or "")[:64] or None
+    try:
+        fault = services.change_status(fault, data["status"] or None, user, comment,
+                                       photos=data["photos"], photo_kind=data["photo_kind"], client_ref=client_ref)
+    except (services.RuleError, services.NotAllowed) as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    next_url = reverse("web:field-job", args=[pk]) if fault.is_open else reverse("web:field-jobs")
+    if request.POST.get("immediate"):  # the technician just pressed Save: confirm on the next page
+        messages.success(request, f"Saved. Job is {fault.get_status_display()}.")
+    return JsonResponse({"ok": True, "status": fault.status, "status_label": fault.get_status_display(),
+                         "message": f"Saved. Job is {fault.get_status_display()}.", "next": next_url})
 
 
 def field_offline(request):

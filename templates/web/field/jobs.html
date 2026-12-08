@@ -3,7 +3,7 @@
 {% block appbar_title %}My jobs ({{ jobs|length }}){% endblock %}
 {% block content %}
 {% for f in jobs %}
-  <a class="card job" href="{% url 'web:field-job' f.pk %}">
+  <a class="card job" href="{% url 'web:field-job' f.pk %}" data-job-id="{{ f.pk }}">
     <div class="row between">
       <strong>{{ f.category.name }}</strong>
       <span class="badge status-{{ f.status }}">{{ f.get_status_display }}</span>

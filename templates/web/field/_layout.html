@@ -3,16 +3,19 @@
 {% block head %}
 <link rel="manifest" href="{% url 'web:field-manifest' %}">
 <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
+<script src="{% static 'js/field-queue.js' %}" defer></script>
 {% endblock %}
+{% block body_attrs %}{% if user.is_authenticated %}data-user="{{ user.username }}"{% endif %}{% endblock %}
 {% block header %}
-<div class="offline-note">You are offline. Showing the last saved copy.</div>
+<div class="offline-note">You are offline. Updates you save are kept on this phone and sent later.</div>
 <header class="appbar">
   {% block back %}{% endblock %}
   <span class="title">{% block appbar_title %}My jobs{% endblock %}</span>
   {% if user.is_authenticated %}
-  <form method="post" action="{% url 'web:logout' %}">{% csrf_token %}<button class="linklike">Log out</button></form>
+  <form method="post" action="{% url 'web:logout' %}" data-logout>{% csrf_token %}<button class="linklike">Log out</button></form>
   {% endif %}
 </header>
+<div id="queue-banner" class="queue-banner" role="status" aria-live="polite" hidden></div>
 {% endblock %}
 {% block scripts %}
 <script>

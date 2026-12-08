@@ -28,7 +28,8 @@
   </div>
 </section>
 
-<form method="post" enctype="multipart/form-data" class="card" style="margin-top:1rem">
+<form method="post" enctype="multipart/form-data" class="card" style="margin-top:1rem" id="job-update-form"
+      data-sync-url="{% url 'web:field-job-sync' fault.pk %}" data-job-id="{{ fault.pk }}" data-ref="{{ fault.ref_no }}">
   {% csrf_token %}
   <h2>Update this job</h2>
   {{ form.non_field_errors }}

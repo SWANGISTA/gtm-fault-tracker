@@ -113,12 +113,17 @@ def _locked(fault):
     return Fault.objects.select_for_update().get(pk=fault.pk)
 
 
-def change_status(fault, new_status, by, comment="", photos=(), photo_kind=FaultPhoto.Kind.AFTER):
+def change_status(fault, new_status, by, comment="", photos=(), photo_kind=FaultPhoto.Kind.AFTER, client_ref=None):
     """Move a fault to a new status, or just add a note and photos when the status
-    is unchanged. Returns the updated fault."""
+    is unchanged. Returns the updated fault.
+
+    `client_ref` is the ID the field app gives an update it saved offline. If an update
+    with that ID already exists, it was sent before, so nothing is applied again."""
     comment = (comment or "").strip()
     with transaction.atomic():
         fault = _locked(fault)
+        if client_ref and FaultUpdate.objects.filter(client_ref=client_ref).exists():
+            return fault
         if new_status in (None, "", fault.status):
             if not (comment or photos):
                 raise RuleError("Give a new status, a comment or a photo.")
@@ -145,6 +150,9 @@ def change_status(fault, new_status, by, comment="", photos=(), photo_kind=Fault
             events.status_changed(fault, new_status)
 
         update = _log(fault, by, comment or f"Status changed to {fault.get_status_display()}.")
+        if client_ref:
+            update.client_ref = client_ref
+            update.save(update_fields=["client_ref"])
         for photo in photos:
             FaultPhoto.objects.create(fault=fault, update=update, kind=photo_kind, file=photo)
         return fault

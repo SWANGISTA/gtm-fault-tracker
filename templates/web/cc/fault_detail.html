@@ -1,5 +1,11 @@
 {% extends "web/cc/_layout.html" %}
+{% load static %}
 {% block title %}{{ fault.ref_no }}{% endblock %}
+{% block head %}{{ block.super }}{% if fault.latitude %}
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<script src="{% static 'vendor/leaflet/leaflet.js' %}" defer></script>
+<script src="{% static 'js/map.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block content %}
 <p><a href="{% url 'web:cc-faults' %}">← All faults</a></p>
 <div class="row between">
@@ -30,6 +36,14 @@
         {% with dups=fault.duplicates.all %}{% if dups %}<dt>Duplicates</dt><dd>{% for d in dups %}<a class="mono" href="{% url 'web:cc-fault' d.pk %}">{{ d.ref_no }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}{% endwith %}
       </dl>
     </section>
+
+    {% if fault.latitude %}
+    <section class="card">
+      <h2>Location</h2>
+      <div class="map small js-mini-map" data-lat="{{ fault.latitude|stringformat:'s' }}" data-lng="{{ fault.longitude|stringformat:'s' }}"
+           data-overdue="{% if fault.is_overdue %}true{% else %}false{% endif %}" role="img" aria-label="Map showing where the fault is"></div>
+    </section>
+    {% endif %}
 
     <section class="card">
       <h2>Reporter</h2>

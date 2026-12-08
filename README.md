@@ -90,13 +90,28 @@ without JavaScript. The pages call the same `faults/services.py` rules as the AP
 |---|---|---|---|
 | Resident site | `/` | Public, no login | Report a fault (photo, "use my location", consent), reference number, track (ref + phone), confirm fix, privacy notice |
 | Staff login | `/login/` | Staff | Sends technicians to `/field/`, agents and supervisors to `/cc/` |
-| Control Centre | `/cc/` | Agents, supervisors | Dashboard, fault list with filters, fault detail (assign, priority, status, note, duplicate), log a call |
-| Field app (PWA) | `/field/` | Technicians | My jobs, job detail with Navigate and Call buttons, update with camera photos |
+| Control Centre | `/cc/` | Agents, supervisors | Dashboard, fault list with filters, fault detail (assign, priority, status, note, duplicate, location map), log a call, map of faults |
+| Reports | `/cc/reports/` | Supervisors, admins | Totals, new faults per day, open and overdue work by department, SLA met by department, busiest wards |
+| Field app (PWA) | `/field/` | Technicians | My jobs, job detail with Navigate and Call buttons, update with camera photos, works offline |
 
 - **Install the field app:** open `/field/` on an Android phone in Chrome and choose *Install app* /
   *Add to Home screen*. Installing needs HTTPS (or `localhost`), so test installs once the app is deployed.
 - **Photos** are shrunk in the browser (longest side 1600 px) before upload to save data.
-- **Offline:** the field app keeps the last copy of each page it opened; saving updates offline is Phase 6.
+- **Offline updates:** the field app keeps the last copy of each page it opened. A job update (status,
+  comment, photos) is first saved on the phone (IndexedDB, `static/js/field-queue.js`), then sent.
+  With no signal it waits and goes out, oldest first, when the phone is back online: through Background
+  Sync where the browser supports it (Chrome on Android), otherwise the next time the app is opened.
+  A banner shows how many updates are waiting. Each update carries a `client_ref`, so a retry is never
+  applied twice. If the server refuses one (for example the job was reassigned), the banner says why
+  and lets the technician remove it. Updates saved more than 2 minutes before sending are noted
+  "saved offline at …" in the history. Logging out with updates waiting asks first.
+- **Map:** `/cc/map/` shows faults that have a location (open ones by default; red = overdue, larger dot =
+  urgent), with status, department, date and overdue filters. Leaflet 1.9.4 is vendored in
+  `static/vendor/leaflet/`. The map uses OpenStreetMap's public tiles, which are fine for a demo but have
+  a [fair-use policy](https://operations.osmfoundation.org/policies/tiles/). For heavy production use,
+  move to a tile provider or host tiles yourself (change the URL in `static/js/map.js`).
+- **Reports:** charts are drawn on the server as plain SVG/HTML (no chart library), so they load fast and
+  print. Each chart has a *Show as table* view. Choose the last 7, 30 or 90 days and a department.
 - **Spam:** the report form is rate-limited per IP and has a hidden spam-trap field. A CAPTCHA can be added
   when the site is public.
 - **Demo banner:** every page says it is a demo until `DEMO_BANNER=False` is set in `.env`.

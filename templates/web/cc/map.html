@@ -1,0 +1,37 @@
+{% extends "web/cc/_layout.html" %}
+{% load static %}
+{% block title %}Map{% endblock %}
+{% block head %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<script src="{% static 'vendor/leaflet/leaflet.js' %}" defer></script>
+<script src="{% static 'js/map.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+<h1>Map of faults</h1>
+<form id="map-filters" class="card filters" method="get">
+  <div><label for="m-status">Status</label>
+    <select id="m-status" name="status">
+      <option value="">All open</option>
+      <option value="logged,reopened">Not yet assigned / reopened</option>
+      <option value="assigned,in_progress,on_hold">Being worked on</option>
+      <option value="resolved,closed">Fixed and closed</option>
+    </select></div>
+  <div><label for="m-dept">Department</label>
+    <select id="m-dept" name="department"><option value="">Any</option>
+      {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="m-from">Logged from</label><input type="date" id="m-from" name="from"></div>
+  <div><label class="check"><input type="checkbox" name="overdue" value="true"> Overdue only</label></div>
+</form>
+<div class="row between" style="margin:.75rem 0 .5rem">
+  <p class="muted" id="map-count" style="margin:0" aria-live="polite">Loading…</p>
+  <div class="map-legend">
+    <span><span class="key" style="background:#257de0"></span>Open, within SLA</span>
+    <span><span class="key" style="background:#dc3c3d"></span>Overdue</span>
+    <span>Larger dot = urgent</span>
+  </div>
+</div>
+<div id="fault-map" class="map" data-url="{% url 'web:cc-map-data' %}" role="region" aria-label="Map of faults"></div>
+<noscript><p class="msg warning">The map needs JavaScript. Use the <a href="{% url 'web:cc-faults' %}">fault list</a> instead.</p></noscript>
+<p class="muted" style="margin-top:.5rem"><small>Only faults with a location appear. Click a dot for details.</small></p>
+{% endblock %}
